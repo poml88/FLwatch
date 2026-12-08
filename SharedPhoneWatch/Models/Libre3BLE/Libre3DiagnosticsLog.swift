@@ -243,21 +243,20 @@ enum Libre3DiagnosticsLog {
         #endif
         let notable = notableEntries()
         let merged = mergedEntries()
-        return ([
+        // Built step by step: one long `+` chain of array literals exceeds the
+        // type checker's time limit on slower machines.
+        var lines: [String] = [
             header,
             "",
             "Lifetime stats:",
             "Glucose-only deaths: \(SharedData.libre3GlucoseOnlyDeathCount) · last \(glucoseOnlyLastSeen)",
         ]
-            + reconnectGateStats
-            + [
-                "",
-                "Notable events:",
-            ]
-            + (notable.isEmpty ? ["None"] : notable)
-            + ["", "Merged retained log:"]
-            + (merged.isEmpty ? ["None"] : merged))
-            .joined(separator: "\n")
+        lines += reconnectGateStats
+        lines += ["", "Notable events:"]
+        lines += notable.isEmpty ? ["None"] : notable
+        lines += ["", "Merged retained log:"]
+        lines += merged.isEmpty ? ["None"] : merged
+        return lines.joined(separator: "\n")
     }
 
     /// WatchConnectivity diagnostics are intentionally bounded below its
