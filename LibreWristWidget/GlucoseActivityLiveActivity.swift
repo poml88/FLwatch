@@ -254,6 +254,21 @@ struct FLWatchLiveActivityWidget: Widget {
     }
 }
 
+private extension FLWatchAttributes.ContentState {
+    /// Change since the previous reading, as in the Home Screen widgets.
+    var glucoseDeltaText: String? {
+        let readings = (graphPoints + minutePoints).filter { $0.valueInMgPerDl > 0 }
+        guard let latest = readings.max(by: { $0.timestamp < $1.timestamp }),
+              abs(latest.timestamp.timeIntervalSince(latestTimestamp)) < 90 else { return nil }
+        return WidgetGlucoseDelta.text(
+            latestValue: latest.valueInMgPerDl,
+            latestDate: latest.timestamp,
+            readings: readings.map { (date: $0.timestamp, value: $0.valueInMgPerDl) },
+            uom: glucoseUnit
+        )
+    }
+}
+
 private struct LockScreenView: View {
     var contentState: FLWatchAttributes.ContentState
     let isStaleGlucose: Bool
@@ -407,10 +422,18 @@ private struct MediumSupplementalActivityView: View {
                     .bold(!isStaleGlucose)
                     .lineLimit(1)
                     .foregroundStyle(contentState.latestMeasurementColor.color)
+
+                if let glucoseDeltaText = contentState.glucoseDeltaText {
+                    Text(verbatim: glucoseDeltaText)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 
                 if let currentIOBText = contentState.currentIOBText {
-                    Text(verbatim: "IOB \(currentIOBText)")
-                    //                        .font(.headline)
+                    // Same insulin-on-board icon as in the Home Screen widgets.
+                    Text("\(Text(Image(systemName: "chart.line.downtrend.xyaxis")).font(.subheadline.weight(.semibold))) \(currentIOBText)")
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -435,19 +458,25 @@ private struct MediumSupplementalActivityView: View {
 //                Text("12:34")
 //#if false
                 if contentState.showTimer {
-                    Text(
-                        .currentDate,
-                        format: .stopwatch(
-                            startingAt: contentState.latestTimestamp,
-                            showsHours: false,
-                            maxFieldCount: 2,
-                            maxPrecision: .seconds(1)
+                    // Same time-since-last-reading icon as in the Home Screen widgets. A live stopwatch
+                    // drops images interpolated into it, so the icon is a separate view next to the digits.
+                    HStack(spacing: 3) {
+                        Image(systemName: "sensor")
+                            .font(.subheadline.weight(.semibold))
+                        Text(
+                            .currentDate,
+                            format: .stopwatch(
+                                startingAt: contentState.latestTimestamp,
+                                showsHours: false,
+                                maxFieldCount: 2,
+                                maxPrecision: .seconds(1)
+                            )
                         )
-                    )
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 60, alignment: .trailing)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 50, alignment: .trailing)
+                    }
                 }
 //#endif
             }
@@ -626,7 +655,7 @@ private struct GlucoseLiveActivityCanvas: View {
     }
     
     private var yAxisStride: Double {
-        contentState.glucoseUnit == 0 ? 3 : 50
+        contentState.glucoseUnit == 0 ? 5 : 100
     }
     
     private var chartYScaleMinIOBCurve: Double {
@@ -1115,7 +1144,7 @@ private struct GlucoseLiveActivityChart: View {
     }
     
     private var yAxisStride: Double {
-        contentState.glucoseUnit == 0 ? 3 : 50
+        contentState.glucoseUnit == 0 ? 5 : 100
     }
     
     private var chartYScaleMinIOBCurve: Double {

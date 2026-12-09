@@ -47,6 +47,109 @@ struct FLwatchGraphWidgetEntryView : View {
             return "\(String(format: "%.1f", entry.currentIOB))u"
         }
     }
+
+    private var primaryColor: Color {
+        colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black
+    }
+
+    private var secondaryColor: Color {
+        colorScheme == .dark ? Color.gray : Color.black
+    }
+
+    /// No insulin on board at all: flag it, since it can mean a missed dose.
+    private var hasNoIOB: Bool {
+        entry.currentIOB == 0
+    }
+
+    private var iobView: some View {
+        HStack(spacing: 2) {
+            if hasNoIOB {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .imageScale(.small)
+                    .foregroundStyle(colorScheme == .dark ? Color.orange : Color.black)
+            } else if entry.currentIOB > 0 {
+                // Insulin still acting, decaying over time.
+                Image(systemName: "chart.line.downtrend.xyaxis")
+                    .imageScale(.small)
+                    .foregroundStyle(secondaryColor)
+            }
+            Text(currentIOB)
+        }
+    }
+
+    private var glucoseDelta: String? {
+        WidgetGlucoseDelta.text(last: entry.lastGlucoseMeasurement, graph: entry.graph, uom: entry.uom)
+    }
+
+    private var unitLabel: String {
+        GlucoseUnit(uom: entry.uom).description
+    }
+
+    /// Width template for the running timer: a timer text always fills the space it is given,
+    /// so it is laid over an invisible text as wide as the longest value it will show for now.
+    private var elapsedTemplate: String {
+        Date.now.timeIntervalSince(entry.date) < 50 * 60 ? "00:00" : "0:00:00"
+    }
+
+    /// Time since the last reading. The icon is a separate view so it always takes the colour,
+    /// and the digits sit on the icon's side of the template, never truncated.
+    private func elapsedView(iconFont: Font = .subheadline.weight(.semibold)) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "sensor")
+                .font(iconFont)
+            Text(verbatim: elapsedTemplate)
+                .monospacedDigit()
+                .lineLimit(1)
+                .hidden()
+                .overlay(alignment: .leading) {
+                    Text(entry.date, style: .timer)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .multilineTextAlignment(.leading)
+                }
+        }
+        .foregroundStyle(secondaryColor)
+    }
+
+    /// IOB and time since the last reading (and the delta, if asked) in one font, never truncated.
+    private func footerRow(spacing: CGFloat, font: Font, iconFont: Font, showsDelta: Bool) -> some View {
+        HStack(spacing: spacing) {
+            if showsDelta, let glucoseDelta {
+                Text(verbatim: glucoseDelta)
+            }
+            iobView
+            elapsedView(iconFont: iconFont)
+        }
+        .font(font)
+        .monospacedDigit()
+        .lineLimit(1)
+        .fixedSize()
+        .foregroundColor(secondaryColor)
+    }
+
+    /// Opens FLwatch on the insulin entry screen.
+    private var addInsulinButton: some View {
+        Button(intent: OpenInsulinEntryIntent()) {
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(secondaryColor)
+                .padding(4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var refreshButton: some View {
+        Button(intent: ReloadWidgetIntent()) {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(secondaryColor)
+                .padding(4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
     
     
     
@@ -58,7 +161,6 @@ struct FLwatchGraphWidgetEntryView : View {
             VStack {
 
                 HStack {
-                    Spacer()
                     Text(verbatim: glucose)
                         .font(.title2.weight(glucoseFontWeight))
                             .minimumScaleFactor(0.7)
@@ -79,20 +181,32 @@ struct FLwatchGraphWidgetEntryView : View {
                     Spacer()
                 }
                 .overlay(alignment: .topTrailing) {
-                    Button(intent: ReloadWidgetIntent()) {
-                        Image(systemName: "arrow.clockwise")
-//                                .font(.body.weight(.heavy))
-//                                    .minimumScaleFactor(0.7)
-//                                    .lineLimit(1)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
-                            // No content margins in this widget: keep clear of the rounded corner.
-                            .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 12))
-                            .contentShape(Rectangle())
+                    HStack(spacing: 0) {
+                        // Opens FLwatch on the insulin entry screen.
+                        Button(intent: OpenInsulinEntryIntent()) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 0))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button(intent: ReloadWidgetIntent()) {
+                            Image(systemName: "arrow.clockwise")
+                                      .font(.body.weight(.heavy))
+                                          .minimumScaleFactor(0.7)
+                                          .lineLimit(1)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                // No content margins in this widget: keep clear of the rounded corner.
+                                .padding(EdgeInsets(top: 6, leading: 2, bottom: 4, trailing: 12))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 //                        .padding(.trailing, 5)
                 }
+                .padding(.leading, 24)
                 .padding(.top, 5)
                 .padding(.bottom, -2)
 
@@ -100,100 +214,78 @@ struct FLwatchGraphWidgetEntryView : View {
 
                 graphView()
 
-                HStack  {
-                    Spacer()
-                    Text(currentIOB)
-                        .font(.footnote.weight(.heavy).monospaced())
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-//                            .font(.system(size: 10, weight: .heavy))
-                        .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                    Spacer()
-                    //                        Text("88:88")
-                    Text(entry.date, style: .timer)
-                    //Text(verbatim: " ")
-                        .font(.footnote.weight(.heavy).monospaced())
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-//                            .font(.system(size: 10, weight: .heavy))
-                        .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                        .frame(width: 60, alignment: .trailing)
-//                            .border(.red)
-                    //.colorInvert()
-                    //                                .multilineTextAlignment(.center)
-                        .monospacedDigit()
-                    //.frame(width: 10)
-                    Spacer()
+                // The first variant that fits is used, so the whole row always shares one size.
+                ViewThatFits(in: .horizontal) {
+                    footerRow(spacing: 5, font: .footnote.weight(.heavy), iconFont: .caption2.weight(.semibold), showsDelta: true)
+                    footerRow(spacing: 5, font: .caption.weight(.heavy), iconFont: .caption2.weight(.semibold), showsDelta: true)
+                    footerRow(spacing: 4, font: .caption2.weight(.heavy), iconFont: .caption2.weight(.semibold), showsDelta: true)
                 }
-                .padding(.bottom, 4)
-
-
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
             }
             .containerBackground(for: .widget) {
-                colorScheme == .dark ? Color.black : entry.lastGlucoseMeasurement.color.color
+                if colorScheme == .dark {
+                    Color.black
+                } else {
+                    WidgetRangeBackground(color: entry.lastGlucoseMeasurement.color.color)
+                }
             }
 
         case .systemMedium:
-            HStack {
+            HStack(spacing: 0) {
                 graphView()
                     .padding()
-                    .padding(.trailing, -15)
-                //                    .border(.red)
+                    .padding(.trailing, -10)
 
-                VStack(alignment: .center, spacing: 0) {
+                VStack(spacing: 0) {
                     HStack {
                         Spacer()
-                        Text(verbatim: entry.lastGlucoseMeasurement.trendArrow?.symbol  ?? "-")
-                            .font(.system(size: 48, weight: .heavy, design: .monospaced))
-                            .foregroundColor(colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black)
-//                                .padding(.trailing, 5)
-                        Spacer()
+                        addInsulinButton
+                            // Keep the two buttons close together.
+                            .padding(.trailing, -6)
+                        refreshButton
                     }
-                    .overlay(alignment: .topTrailing) {
-                        Button(intent: ReloadWidgetIntent()) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
-                                .padding(4)
-                                .contentShape(Rectangle())
+                    Spacer(minLength: 0)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(verbatim: glucose)
+                            .font(.system(size: 46, weight: glucoseFontWeight))
+                            .strikethrough(isStaleGlucose)
+                        Text(verbatim: entry.lastGlucoseMeasurement.trendArrow?.symbol ?? "-")
+                            .font(.system(size: 34, weight: .heavy, design: .monospaced))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .foregroundColor(primaryColor)
+                    .widgetAccentable()
+                    HStack(spacing: 6) {
+                        Text(verbatim: unitLabel)
+                        if let glucoseDelta {
+                            Text(verbatim: glucoseDelta)
+                                .fontWeight(.heavy)
                         }
-                        .buttonStyle(.plain)
                     }
-                    Text(verbatim: glucose)
-//                            .font(.largeTitle.weight(.heavy))
-//                                .minimumScaleFactor(0.7)
-//                                .lineLimit(1)
-                         .font(.system(size: 52, weight: glucoseFontWeight))
-                         .strikethrough(isStaleGlucose)
-                        .foregroundColor(colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black)
-                        .padding(.top, -5)
-                    HStack (spacing: 15){
-                        Text(currentIOB)
-                            .font(.body.weight(.heavy))
-                                .minimumScaleFactor(0.7)
-                                .lineLimit(1)
-//                                .font(.system(size: 20, weight: .heavy))
-                            .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                        //                        Text("88:88")
-                        Text(entry.date, style: .timer)
-                        //Text(verbatim: " ")
-                            .font(.body.weight(.heavy))
-                                .minimumScaleFactor(0.7)
-                                .lineLimit(1)
-//                                .font(.system(size: 20, weight: .heavy))
-                            .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                            .frame(width: 60)
-                        //.colorInvert()
-                        //                                .multilineTextAlignment(.center)
-                            .monospacedDigit()
-                        //.frame(width: 10)
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .foregroundColor(secondaryColor)
+                    Spacer(minLength: 0)
+                    ViewThatFits(in: .horizontal) {
+                        footerRow(spacing: 8, font: .body.weight(.heavy), iconFont: .subheadline.weight(.semibold), showsDelta: false)
+                        footerRow(spacing: 6, font: .subheadline.weight(.heavy), iconFont: .footnote.weight(.semibold), showsDelta: false)
+                        footerRow(spacing: 6, font: .footnote.weight(.heavy), iconFont: .caption.weight(.semibold), showsDelta: false)
                     }
-                    .padding(.top, 4)
                 }
+                .frame(width: 150)
+                .padding(.vertical, 8)
                 .padding(.trailing, 10)
             }
             .containerBackground(for: .widget) {
-                colorScheme == .dark ? Color.black : entry.lastGlucoseMeasurement.color.color
+                if colorScheme == .dark {
+                    Color.black
+                } else {
+                    WidgetRangeBackground(color: entry.lastGlucoseMeasurement.color.color)
+                }
             }
             
         default:
@@ -230,7 +322,8 @@ struct FLwatchGraphWidgetEntryView : View {
             else { entry.uom == 0 ? 15 : 250}
         }
         
-        var yAxisSteps: Double { entry.uom == 0 ? 3 : 50 }
+        // Fewer, rounder grid lines keep the small chart readable.
+        var yAxisSteps: Double { entry.uom == 0 ? 5 : 100 }
         
         
         //        let maxBG = libreLinkUpHistory.maxBG
@@ -330,4 +423,53 @@ struct FLwatchGraphWidget: Widget {
     //    SimpleEntry(date: .now, emoji: "😀")
     //    SimpleEntry(date: .now, emoji: "🤩")
     GraphGlucoseMeasurementIOBEntry.sampleEntry
+}
+
+/// Change since the previous reading, shown next to the glucose value in the Home Screen graph widgets.
+enum WidgetGlucoseDelta {
+    /// Looks back at most 16 minutes, so that both 1-minute and 15-minute histories give a recent delta.
+    static func text(last: LibreLinkUpGlucose, graph: [LibreLinkUpGlucose], uom: Int) -> String? {
+        text(
+            latestValue: last.glucose.value,
+            latestDate: last.glucose.date,
+            readings: graph.map { (date: $0.glucose.date, value: $0.glucose.value) },
+            uom: uom
+        )
+    }
+
+    static func text(latestValue: Int, latestDate: Date, readings: [(date: Date, value: Int)], uom: Int) -> String? {
+        guard latestValue > 0 else { return nil }
+        let previous = readings
+            .filter {
+                $0.value > 0
+                    && $0.date < latestDate.addingTimeInterval(-60)
+                    && $0.date >= latestDate.addingTimeInterval(-16 * 60)
+            }
+            .max { $0.date < $1.date }
+        guard let previous else { return nil }
+        let difference = latestValue - previous.value
+
+        if GlucoseUnit(uom: uom) == .mmoll {
+            let mmol = (difference.toMmolL() * 10).rounded() / 10
+            if mmol == 0 { return "±0" }
+            return mmol.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))
+        }
+        if difference == 0 { return "±0" }
+        return difference.formatted(.number.sign(strategy: .always()))
+    }
+}
+
+/// Light-mode background of the Home Screen graph widgets: a soft tint of the glucose range
+/// colour on white, so the black text and the coloured graph points stay easy to read.
+struct WidgetRangeBackground: View {
+    let color: Color
+
+    var body: some View {
+        LinearGradient(
+            colors: [color.opacity(0.30), color.opacity(0.55)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .background(Color.white)
+    }
 }

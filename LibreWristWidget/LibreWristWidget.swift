@@ -55,15 +55,26 @@ struct LibreWristWidgetEntryView : View {
                     Spacer()
                 }
                 .overlay(alignment: .topTrailing) {
-                    Button(intent: ReloadWidgetIntent()) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
-                            // No content margins in this widget: keep clear of the rounded corner.
-                            .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 12))
-                            .contentShape(Rectangle())
+                    HStack(spacing: 0) {
+                        // Opens FLwatch on the insulin entry screen.
+                        Button(intent: OpenInsulinEntryIntent()) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 0))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button(intent: ReloadWidgetIntent()) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                // No content margins in this widget: keep clear of the rounded corner.
+                                .padding(EdgeInsets(top: 6, leading: 2, bottom: 4, trailing: 12))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 Text(verbatim: glucose)
                     .font(.system(size: 52, weight: glucoseFontWeight))

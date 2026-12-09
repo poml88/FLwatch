@@ -39,6 +39,134 @@ struct FLwatchFullGraphWidgetEntryView: View {
             return "\(String(format: "%.1f", entry.currentIOB))u"
         }
     }
+
+    private var primaryColor: Color {
+        colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black
+    }
+
+    private var secondaryColor: Color {
+        colorScheme == .dark ? Color.gray : Color.black
+    }
+
+    /// No insulin on board at all: flag it, since it can mean a missed dose.
+    private var hasNoIOB: Bool {
+        entry.currentIOB == 0
+    }
+
+    /// Icon width when the icons stand in a column on the right, as in the large widget.
+    private let rightIconColumnWidth: CGFloat = 24
+
+    @ViewBuilder
+    private var iobIcon: some View {
+        if hasNoIOB {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .imageScale(.small)
+                .foregroundStyle(colorScheme == .dark ? Color.orange : Color.black)
+        } else if entry.currentIOB > 0 {
+            // Insulin still acting, decaying over time.
+            Image(systemName: "chart.line.downtrend.xyaxis")
+                .imageScale(.small)
+                .foregroundStyle(secondaryColor)
+        }
+    }
+
+    private var iobView: some View {
+        HStack(spacing: 2) {
+            iobIcon
+            Text(currentIOB)
+        }
+    }
+
+    /// Value first, icon after it in a fixed-width column, so values and icons line up on the right.
+    private var iobViewIconOnRight: some View {
+        HStack(spacing: 2) {
+            Text(currentIOB)
+            iobIcon
+                .frame(width: rightIconColumnWidth)
+        }
+    }
+
+    private var glucoseDelta: String? {
+        WidgetGlucoseDelta.text(last: entry.lastGlucoseMeasurement, graph: entry.graph, uom: entry.uom)
+    }
+
+    private var unitLabel: String {
+        GlucoseUnit(uom: entry.uom).description
+    }
+
+    /// Width template for the running timer: a timer text always fills the space it is given,
+    /// so it is laid over an invisible text as wide as the longest value it will show for now.
+    private var elapsedTemplate: String {
+        Date.now.timeIntervalSince(entry.date) < 50 * 60 ? "00:00" : "0:00:00"
+    }
+
+    /// Time since the last reading. The icon is a separate view so it always takes the colour,
+    /// and the digits sit on the icon's side of the template, never truncated.
+    private func elapsedView(iconFont: Font = .subheadline.weight(.semibold), alignsRight: Bool = false) -> some View {
+        HStack(spacing: alignsRight ? 2 : 3) {
+            if !alignsRight {
+                Image(systemName: "sensor")
+                    .font(iconFont)
+            }
+            Text(verbatim: elapsedTemplate)
+                .monospacedDigit()
+                .lineLimit(1)
+                .hidden()
+                .overlay(alignment: alignsRight ? .trailing : .leading) {
+                    Text(entry.date, style: .timer)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .multilineTextAlignment(alignsRight ? .trailing : .leading)
+                }
+            if alignsRight {
+                // Digits, then the icon in the same right-hand column as the insulin icon.
+                Image(systemName: "sensor")
+                    .font(iconFont)
+                    .frame(width: rightIconColumnWidth)
+            }
+        }
+        .foregroundStyle(secondaryColor)
+    }
+
+    /// IOB and time since the last reading (and the delta, if asked) in one font, never truncated.
+    private func footerRow(spacing: CGFloat, font: Font, iconFont: Font, showsDelta: Bool) -> some View {
+        HStack(spacing: spacing) {
+            if showsDelta, let glucoseDelta {
+                Text(verbatim: glucoseDelta)
+            }
+            iobView
+            elapsedView(iconFont: iconFont)
+        }
+        .font(font)
+        .monospacedDigit()
+        .lineLimit(1)
+        .fixedSize()
+        .foregroundColor(secondaryColor)
+    }
+
+    /// Opens FLwatch on the insulin entry screen.
+    private var addInsulinButton: some View {
+        Button(intent: OpenInsulinEntryIntent()) {
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(secondaryColor)
+                .padding(4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var refreshButton: some View {
+        Button(intent: ReloadWidgetIntent()) {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(secondaryColor)
+                .padding(4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
     
     private var smallChartStyle: FullGraphWidgetChartStyle {
         .init(
@@ -66,13 +194,170 @@ struct FLwatchFullGraphWidgetEntryView: View {
         )
     }
     
+    private var largeChartStyle: FullGraphWidgetChartStyle {
+        .init(
+            xAxisFont: .system(size: 10, weight: .regular),
+            yAxisFont: .system(size: 10, weight: .regular),
+            graphLineWidth: 2,
+            graphPointSize: 5,
+            minutePointSize: 5,
+            overlayLineWidth: 2,
+            insulinMarkerFontSize: 12,
+            insulinAnnotationFont: .system(size: 10, weight: .regular)
+        )
+    }
+
+    /// Readings of the period the chart shows, for the statistics of the large widget.
+    private var periodStats: FullGraphPeriodStats? {
+        let start = Date.now.addingTimeInterval(-6 * 60 * 60)
+        let values = entry.graph
+            .filter { $0.glucose.value > 0 && $0.glucose.date >= start }
+            .map(\.glucose.value)
+        return FullGraphPeriodStats(values: values, targetLow: entry.targetLow, targetHigh: entry.targetHigh)
+    }
+
+    private var lastInsulinMarker: FullGraphGlucoseMeasurementIOBEntry.InsulinMarker? {
+        entry.insulinMarkers.max { $0.timestamp < $1.timestamp }
+    }
+
+    private func statView<Value: View>(_ title: LocalizedStringKey, labelFont: Font, @ViewBuilder value: () -> Value) -> some View {
+        VStack(spacing: 1) {
+            Text(title)
+                .font(labelFont)
+                .textCase(.uppercase)
+                .lineLimit(1)
+            value()
+                .font(.subheadline.weight(.heavy))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+
+    /// Minimum, average, maximum and time of the last dose, all labels in one font.
+    private func statsRow(labelFont: Font) -> some View {
+        EqualColumns {
+            statView("Min", labelFont: labelFont) {
+                Text(verbatim: periodStats.map { $0.minimum.asGlucose(glucoseUnitValue: entry.uom) } ?? "--")
+            }
+            statView("Avg", labelFont: labelFont) {
+                Text(verbatim: periodStats.map { $0.average.asGlucose(glucoseUnitValue: entry.uom) } ?? "--")
+            }
+            statView("Max", labelFont: labelFont) {
+                Text(verbatim: periodStats.map { $0.maximum.asGlucose(glucoseUnitValue: entry.uom) } ?? "--")
+            }
+            // Only the time: the insulin on board at the top is what matters most.
+            statView("Last dose", labelFont: labelFont) {
+                if let marker = lastInsulinMarker {
+                    Text(marker.timestamp, style: .time)
+                } else {
+                    Text(verbatim: "--")
+                }
+            }
+        }
+        // Thin lines between the four columns.
+        .overlay {
+            GeometryReader { proxy in
+                ForEach(1..<4, id: \.self) { index in
+                    Rectangle()
+                        .fill(secondaryColor.opacity(0.35))
+                        .frame(width: 1, height: proxy.size.height * 0.8)
+                        .position(x: proxy.size.width * CGFloat(index) / 4, y: proxy.size.height / 2)
+                }
+            }
+        }
+    }
+
+    private func rangeLegendItem(_ title: LocalizedStringKey, color: Color, percent: Int) -> some View {
+        HStack(spacing: 3) {
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+            Text(title)
+            Text(verbatim: "\(percent)%")
+                .fontWeight(.heavy)
+                .monospacedDigit()
+        }
+    }
+
+    private var largeWidget: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(verbatim: glucose)
+                            .font(.system(size: 50, weight: glucoseFontWeight))
+                            .strikethrough(isStaleGlucose)
+                        Text(verbatim: entry.lastGlucoseMeasurement.trendArrow?.symbol ?? "-")
+                            .font(.system(size: 38, weight: .heavy, design: .monospaced))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .foregroundColor(primaryColor)
+                    .widgetAccentable()
+                    HStack(spacing: 6) {
+                        Text(verbatim: unitLabel)
+                        if let glucoseDelta {
+                            Text(verbatim: glucoseDelta)
+                                .fontWeight(.heavy)
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundColor(secondaryColor)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(spacing: 0) {
+                        addInsulinButton
+                        refreshButton
+                    }
+                    // Line the icon up with the right edge of the values below.
+                    .padding(.trailing, -4)
+                    // Values on the left of a column of icons, all lined up on the right.
+                    iobViewIconOnRight
+                    elapsedView(alignsRight: true)
+                }
+                .font(.body.weight(.heavy))
+                .monospacedDigit()
+                .lineLimit(1)
+                .foregroundColor(secondaryColor)
+            }
+
+            graphView(style: largeChartStyle)
+                .frame(maxHeight: .infinity)
+
+            if let stats = periodStats {
+                VStack(spacing: 4) {
+                    TimeInRangeBar(stats: stats)
+                    HStack(spacing: 10) {
+                        rangeLegendItem("Low", color: .red, percent: stats.belowPercent)
+                        rangeLegendItem("In range", color: .green, percent: stats.inRangePercent)
+                        rangeLegendItem("High", color: .orange, percent: stats.abovePercent)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                }
+                .foregroundColor(secondaryColor)
+            }
+
+            // The first variant that fits is used, so all labels share one size.
+            ViewThatFits(in: .horizontal) {
+                statsRow(labelFont: .caption2.weight(.semibold))
+                statsRow(labelFont: .system(size: 9, weight: .semibold))
+            }
+            .foregroundColor(secondaryColor)
+            .padding(.top, 6)
+        }
+        .padding(16)
+    }
+
     @ViewBuilder
     var body: some View {
         switch family {
         case .systemSmall:
             VStack {
                 HStack {
-                    Spacer()
                     Text(verbatim: glucose)
                         .font(.title2.weight(glucoseFontWeight))
                         .minimumScaleFactor(0.7)
@@ -87,95 +372,117 @@ struct FLwatchFullGraphWidgetEntryView: View {
                     Spacer()
                 }
                 .overlay(alignment: .topTrailing) {
-                    Button(intent: ReloadWidgetIntent()) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
-                            // No content margins in this widget: keep clear of the rounded corner.
-                            .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 12))
-                            .contentShape(Rectangle())
+                    HStack(spacing: 0) {
+                        // Opens FLwatch on the insulin entry screen.
+                        Button(intent: OpenInsulinEntryIntent()) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 0))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button(intent: ReloadWidgetIntent()) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                // No content margins in this widget: keep clear of the rounded corner.
+                                .padding(EdgeInsets(top: 6, leading: 2, bottom: 4, trailing: 12))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.leading, 24)
                 .padding(.top, 5)
                 .padding(.bottom, -2)
 
                 graphView(style: smallChartStyle)
 
-                HStack {
-                    Spacer()
-                    Text(currentIOB)
-                        .font(.footnote.weight(.heavy).monospaced())
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                        .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                    Spacer()
-                    Text(entry.date, style: .timer)
-                        .font(.footnote.weight(.heavy).monospaced())
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                        .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                        .frame(width: 60, alignment: .trailing)
-                        .monospacedDigit()
-                    Spacer()
+                // The first variant that fits is used, so the whole row always shares one size.
+                ViewThatFits(in: .horizontal) {
+                    footerRow(spacing: 5, font: .footnote.weight(.heavy), iconFont: .caption2.weight(.semibold), showsDelta: true)
+                    footerRow(spacing: 5, font: .caption.weight(.heavy), iconFont: .caption2.weight(.semibold), showsDelta: true)
+                    footerRow(spacing: 4, font: .caption2.weight(.heavy), iconFont: .caption2.weight(.semibold), showsDelta: true)
                 }
-                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
             }
             .containerBackground(for: .widget) {
-                colorScheme == .dark ? Color.black : entry.lastGlucoseMeasurement.color.color
+                if colorScheme == .dark {
+                    Color.black
+                } else {
+                    WidgetRangeBackground(color: entry.lastGlucoseMeasurement.color.color)
+                }
             }
 
         case .systemMedium:
-            HStack {
+            HStack(spacing: 0) {
                 graphView(style: mediumChartStyle)
                     .padding()
-                    .padding(.trailing, -15)
+                    .padding(.trailing, -10)
 
-                VStack(alignment: .center, spacing: 0) {
+                VStack(spacing: 0) {
                     HStack {
                         Spacer()
+                        addInsulinButton
+                            // Keep the two buttons close together.
+                            .padding(.trailing, -6)
+                        refreshButton
+                    }
+                    Spacer(minLength: 0)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(verbatim: glucose)
+                            .font(.system(size: 46, weight: glucoseFontWeight))
+                            .strikethrough(isStaleGlucose)
                         Text(verbatim: entry.lastGlucoseMeasurement.trendArrow?.symbol ?? "-")
-                            .font(.system(size: 48, weight: .heavy, design: .monospaced))
-                            .foregroundColor(colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black)
-                        Spacer()
+                            .font(.system(size: 34, weight: .heavy, design: .monospaced))
                     }
-                    .overlay(alignment: .topTrailing) {
-                        Button(intent: ReloadWidgetIntent()) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
-                                .padding(4)
-                                .contentShape(Rectangle())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .foregroundColor(primaryColor)
+                    .widgetAccentable()
+                    HStack(spacing: 6) {
+                        Text(verbatim: unitLabel)
+                        if let glucoseDelta {
+                            Text(verbatim: glucoseDelta)
+                                .fontWeight(.heavy)
                         }
-                        .buttonStyle(.plain)
                     }
-                    Text(verbatim: glucose)
-                        .font(.system(size: 52, weight: glucoseFontWeight))
-                        .strikethrough(isStaleGlucose)
-                        .foregroundColor(colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black)
-                        .padding(.top, -5)
-                    HStack(spacing: 15) {
-                        Text(currentIOB)
-                            .font(.body.weight(.heavy))
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-                            .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                        Text(entry.date, style: .timer)
-                            .font(.body.weight(.heavy))
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-                            .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
-                            .frame(width: 60)
-                            .monospacedDigit()
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .foregroundColor(secondaryColor)
+                    Spacer(minLength: 0)
+                    ViewThatFits(in: .horizontal) {
+                        footerRow(spacing: 8, font: .body.weight(.heavy), iconFont: .subheadline.weight(.semibold), showsDelta: false)
+                        footerRow(spacing: 6, font: .subheadline.weight(.heavy), iconFont: .footnote.weight(.semibold), showsDelta: false)
+                        footerRow(spacing: 6, font: .footnote.weight(.heavy), iconFont: .caption.weight(.semibold), showsDelta: false)
                     }
-                    .padding(.top, 4)
                 }
+                .frame(width: 150)
+                .padding(.vertical, 8)
                 .padding(.trailing, 10)
             }
             .containerBackground(for: .widget) {
-                colorScheme == .dark ? Color.black : entry.lastGlucoseMeasurement.color.color
+                if colorScheme == .dark {
+                    Color.black
+                } else {
+                    WidgetRangeBackground(color: entry.lastGlucoseMeasurement.color.color)
+                }
             }
             
+        case .systemLarge:
+            largeWidget
+                .containerBackground(for: .widget) {
+                    if colorScheme == .dark {
+                        Color.black
+                    } else {
+                        WidgetRangeBackground(color: entry.lastGlucoseMeasurement.color.color)
+                    }
+                }
+
         default:
             VStack(alignment: .center) {
                 Text("default")
@@ -188,6 +495,75 @@ struct FLwatchFullGraphWidgetEntryView: View {
     
     fileprivate func graphView(style: FullGraphWidgetChartStyle) -> some View {
         FullGraphWidgetChart(entry: entry, showsAxes: true, style: style)
+    }
+}
+
+/// Share of readings below, inside and above the target range, with the minimum,
+/// average and maximum of the same readings.
+private struct FullGraphPeriodStats {
+    let below: Double
+    let inRange: Double
+    let above: Double
+    let minimum: Int
+    let average: Int
+    let maximum: Int
+
+    init?(values: [Int], targetLow: Int, targetHigh: Int) {
+        guard let minimum = values.min(), let maximum = values.max() else { return nil }
+        let count = Double(values.count)
+        below = Double(values.filter { $0 < targetLow }.count) / count
+        above = Double(values.filter { $0 > targetHigh }.count) / count
+        inRange = max(0, 1 - below - above)
+        self.minimum = minimum
+        self.maximum = maximum
+        average = Int((Double(values.reduce(0, +)) / count).rounded())
+    }
+
+    // Rounded so that the three shares always add up to 100 %.
+    var belowPercent: Int { Int((below * 100).rounded()) }
+    var abovePercent: Int { Int((above * 100).rounded()) }
+    var inRangePercent: Int { max(0, 100 - belowPercent - abovePercent) }
+}
+
+/// Lays its subviews out in columns of equal width, each one centred in its column.
+private struct EqualColumns: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        // Keep a little room on each side, clear of the separator lines.
+        let neededWidth = ((sizes.map(\.width).max() ?? 0) + 8) * CGFloat(subviews.count)
+        let height = sizes.map(\.height).max() ?? 0
+        guard let proposedWidth = proposal.width, proposedWidth.isFinite else {
+            return CGSize(width: neededWidth, height: height)
+        }
+        return CGSize(width: proposedWidth, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let columnWidth = bounds.width / CGFloat(subviews.count)
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX + columnWidth * (CGFloat(index) + 0.5), y: bounds.midY),
+                anchor: .center,
+                proposal: ProposedViewSize(width: columnWidth, height: bounds.height)
+            )
+        }
+    }
+}
+
+private struct TimeInRangeBar: View {
+    let stats: FullGraphPeriodStats
+
+    var body: some View {
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                Color.red.frame(width: proxy.size.width * stats.below)
+                Color.green.frame(width: proxy.size.width * stats.inRange)
+                Color.orange.frame(width: proxy.size.width * stats.above)
+            }
+        }
+        .frame(height: 8)
+        .clipShape(Capsule())
     }
 }
 
@@ -269,7 +645,7 @@ private struct FullGraphWidgetChart: View {
     }
     
     private var yAxisStride: Double {
-        entry.uom == 0 ? 3 : 50
+        entry.uom == 0 ? 5 : 100
     }
     
     private var quarterYAxisIOBCurve: Double {
@@ -524,7 +900,7 @@ struct FLwatchFullGraphWidget: Widget {
         ) { entry in
             FLwatchFullGraphWidgetEntryView(entry: entry)
         }
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .configurationDisplayName("Glucose Full Graph Widget")
         .description("This widget displays the full glucose graph and latest blood glucose value.")
         .contentMarginsDisabled()
@@ -538,6 +914,12 @@ struct FLwatchFullGraphWidget: Widget {
 }
 
 #Preview("fullGraphSystMed", as: .systemMedium) {
+    FLwatchFullGraphWidget()
+} timeline: {
+    FullGraphGlucoseMeasurementIOBEntry.sampleEntry
+}
+
+#Preview("fullGraphSystLarge", as: .systemLarge) {
     FLwatchFullGraphWidget()
 } timeline: {
     FullGraphGlucoseMeasurementIOBEntry.sampleEntry
