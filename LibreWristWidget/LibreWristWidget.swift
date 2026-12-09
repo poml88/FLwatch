@@ -59,7 +59,7 @@ struct LibreWristWidgetEntryView : View {
                         // Opens FLwatch on the insulin entry screen.
                         Button(intent: OpenInsulinEntryIntent()) {
                             Image(systemName: "plus")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
                                 .widgetRoundButton()
                                 .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 2))
@@ -68,7 +68,7 @@ struct LibreWristWidgetEntryView : View {
                         .buttonStyle(.plain)
                         Button(intent: ReloadWidgetIntent()) {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
                                 .widgetRoundButton()
                                 // No content margins in this widget: keep clear of the rounded corner.
