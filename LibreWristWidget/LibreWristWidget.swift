@@ -61,7 +61,8 @@ struct LibreWristWidgetEntryView : View {
                             Image(systemName: "plus")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
-                                .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 0))
+                                .widgetRoundButton()
+                                .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 2))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -69,6 +70,7 @@ struct LibreWristWidgetEntryView : View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                .widgetRoundButton()
                                 // No content margins in this widget: keep clear of the rounded corner.
                                 .padding(EdgeInsets(top: 6, leading: 2, bottom: 4, trailing: 12))
                                 .contentShape(Rectangle())

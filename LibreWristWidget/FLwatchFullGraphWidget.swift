@@ -151,7 +151,8 @@ struct FLwatchFullGraphWidgetEntryView: View {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(secondaryColor)
-                .padding(4)
+                .widgetRoundButton()
+                .padding(2)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -162,7 +163,8 @@ struct FLwatchFullGraphWidgetEntryView: View {
             Image(systemName: "arrow.clockwise")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(secondaryColor)
-                .padding(4)
+                .widgetRoundButton()
+                .padding(2)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -312,7 +314,7 @@ struct FLwatchFullGraphWidgetEntryView: View {
                         refreshButton
                     }
                     // Line the icon up with the right edge of the values below.
-                    .padding(.trailing, -4)
+                    .padding(.trailing, -2)
                     // Values on the left of a column of icons, all lined up on the right.
                     iobViewIconOnRight
                     elapsedView(alignsRight: true)
@@ -378,7 +380,8 @@ struct FLwatchFullGraphWidgetEntryView: View {
                             Image(systemName: "plus")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
-                                .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 0))
+                                .widgetRoundButton()
+                                .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 2))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -386,6 +389,7 @@ struct FLwatchFullGraphWidgetEntryView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                .widgetRoundButton()
                                 // No content margins in this widget: keep clear of the rounded corner.
                                 .padding(EdgeInsets(top: 6, leading: 2, bottom: 4, trailing: 12))
                                 .contentShape(Rectangle())
@@ -428,7 +432,7 @@ struct FLwatchFullGraphWidgetEntryView: View {
                         Spacer()
                         addInsulinButton
                             // Keep the two buttons close together.
-                            .padding(.trailing, -6)
+                            .padding(.trailing, -1)
                         refreshButton
                     }
                     Spacer(minLength: 0)
