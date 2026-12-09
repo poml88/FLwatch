@@ -85,11 +85,17 @@ struct FLwatchFullGraphWidgetEntryView: View {
                         .lineLimit(1)
                         .foregroundColor(colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black)
                     Spacer()
+                }
+                .overlay(alignment: .topTrailing) {
                     Button(intent: ReloadWidgetIntent()) {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 20, weight: .heavy, design: .monospaced))
-                            .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                            // No content margins in this widget: keep clear of the rounded corner.
+                            .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 12))
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
                 .padding(.top, 5)
                 .padding(.bottom, -2)
@@ -131,13 +137,17 @@ struct FLwatchFullGraphWidgetEntryView: View {
                         Text(verbatim: entry.lastGlucoseMeasurement.trendArrow?.symbol ?? "-")
                             .font(.system(size: 48, weight: .heavy, design: .monospaced))
                             .foregroundColor(colorScheme == .dark ? entry.lastGlucoseMeasurement.color.color : Color.black)
-                            .padding(.leading, 40)
                         Spacer()
+                    }
+                    .overlay(alignment: .topTrailing) {
                         Button(intent: ReloadWidgetIntent()) {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 20, weight: .heavy, design: .monospaced))
-                                .foregroundColor(colorScheme == .dark ? Color.gray : Color.black)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(colorScheme == .dark ? Color.gray : Color.black)
+                                .padding(4)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                     Text(verbatim: glucose)
                         .font(.system(size: 52, weight: glucoseFontWeight))
